@@ -106,3 +106,65 @@ public class KeyHitCounterClient implements ClientModInitializer {
             }
             long now = System.currentTimeMillis();
             boolean attackDown = client.options.attackKey.isPressed() && client.currentScreen == null;
+boolean useDown = client.options.useKey.isPressed() && client.currentScreen == null;
+            if (attackDown && !wasAttackDown) {
+                lmbClicks.addLast(now);
+            }
+            if (useDown && !wasUseDown) {
+                rmbClicks.addLast(now);
+            }
+            wasAttackDown = attackDown;
+            wasUseDown = useDown;
+            pruneClicks(lmbClicks, now);
+            pruneClicks(rmbClicks, now);
+        });
+
+        ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
+            if (!(screen instanceof ChatScreen)) {
+                dragging = false;
+                return;
+            }
+
+            ScreenMouseEvents.allowMouseClick(screen).register((s, click) -> {
+                if (hudEnabled && click.button() == 0 && isHovered(click.x(), click.y())) {
+                    dragging = true;
+                    dragOffsetX = click.x() - hudX;
+                    dragOffsetY = click.y() - hudY;
+                    return false;
+                }
+                return true;
+            });
+
+            ScreenMouseEvents.allowMouseDrag(screen).register((s, click, deltaX, deltaY) -> {
+                if (hudEnabled && dragging && click.button() == 0) {
+                    hudX = clamp((float) (click.x() - dragOffsetX), 0.0F, Math.max(0.0F, scaledWidth - lastBaseWidth * scale));
+                    hudY = clamp((float) (click.y() - dragOffsetY), 0.0F, Math.max(0.0F, scaledHeight - lastBaseHeight * scale));
+                    return false;
+                }
+                return true;
+            });
+
+            ScreenMouseEvents.allowMouseRelease(screen).register((s, click) -> {
+                if (dragging && click.button() == 0) {
+                    dragging = false;
+                    saveConfig();
+                    return false;
+                }
+                return true;
+            });
+
+            ScreenMouseEvents.allowMouseScroll(screen).register((s, mouseX, mouseY, horizontalAmount, verticalAmount) -> {
+                if (hudEnabled && isHovered(mouseX, mouseY) && verticalAmount != 0.0) {
+                    float dir = verticalAmount > 0.0 ? 1.0F : -1.0F;
+                    scale = Math.round(clamp(scale + dir * SCALE_STEP, MIN_SCALE, MAX_SCALE) * 100.0F) / 100.0F;
+                    hudX = clamp(hudX, 0.0F, Math.max(0.0F, scaledWidth - lastBaseWidth * scale));
+                    hudY = clamp(hudY, 0.0F, Math.max(0.0F, scaledHeight - lastBaseHeight * scale));
+                    saveConfig();
+                    return false;
+                }
+                return true;
+            });
+        });
+
+        registerHud();
+    }
