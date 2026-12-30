@@ -168,3 +168,83 @@ boolean useDown = client.options.useKey.isPressed() && client.currentScreen == n
 
         registerHud();
     }
+private static void registerHud() {
+        HudRenderCallback.EVENT.register((drawContext, tickCounter) -> {
+            MinecraftClient client = MinecraftClient.getInstance();
+            if (!hudEnabled || client.player == null || client.options.hudHidden) {
+                return;
+            }
+
+            long now = System.currentTimeMillis();
+            pruneClicks(lmbClicks, now);
+            pruneClicks(rmbClicks, now);
+
+            List<String> pressed = new ArrayList<>();
+            if (client.options.forwardKey.isPressed()) pressed.add("W");
+            if (client.options.leftKey.isPressed()) pressed.add("A");
+            if (client.options.backKey.isPressed()) pressed.add("S");
+            if (client.options.rightKey.isPressed()) pressed.add("D");
+            if (client.options.jumpKey.isPressed()) pressed.add("SPACE");
+            if (client.options.attackKey.isPressed()) pressed.add("LMB");
+            if (client.options.useKey.isPressed()) pressed.add("RMB");
+
+            int critPercent = hits == 0 ? 0 : Math.round((crits * 100.0F) / hits);
+            String keysLine = "Клавиши: " + (pressed.isEmpty() ? "-" : String.join(" ", pressed));
+            String statsLine = "Удары: " + hits + " | Криты: " + crits + " (" + critPercent + "%)";
+            String cpsLine = "CPS LMB: " + lmbClicks.size() + " | RMB: " + rmbClicks.size();
+
+            boolean inChat = client.currentScreen instanceof ChatScreen;
+            if (inChat) {
+                cpsLine += String.format(Locale.ROOT, " | x%.2f", scale);
+            }
+
+            int maxTextWidth = Math.max(
+                    client.textRenderer.getWidth(keysLine),
+                    Math.max(client.textRenderer.getWidth(statsLine), client.textRenderer.getWidth(cpsLine))
+            );
+            lastBaseWidth = maxTextWidth + PADDING * 2;
+            lastBaseHeight = LINE_HEIGHT * 3 + PADDING * 2 - 2;
+
+            double mouseX = client.mouse.getX() * client.getWindow().getScaledWidth() / Math.max(1, client.getWindow().getWidth());
+            double mouseY = client.mouse.getY() * client.getWindow().getScaledHeight() / Math.max(1, client.getWindow().getHeight());
+            boolean hovered = inChat && (dragging || isHovered(mouseX, mouseY));
+
+            var matrices = drawContext.getMatrices();
+            matrices.pushMatrix();
+            matrices.translate(hudX, hudY);
+            matrices.scale(scale, scale);
+
+            int bgColor = hovered ? 0xA8181818 : 0x7A101010;
+            int borderColor = hovered ? 0xFFFFD54F : 0x44FFFFFF;
+            drawContext.fill(0, 0, lastBaseWidth, lastBaseHeight, bgColor);
+            drawContext.fill(0, 0, lastBaseWidth, 1, borderColor);
+            drawContext.fill(0, lastBaseHeight - 1, lastBaseWidth, lastBaseHeight, borderColor);
+            drawContext.fill(0, 0, 1, lastBaseHeight, borderColor);
+            drawContext.fill(lastBaseWidth - 1, 0, lastBaseWidth, lastBaseHeight, borderColor);
+
+            drawContext.drawText(client.textRenderer, keysLine, PADDING, PADDING, 0xFFFFFFFF, true);
+            drawContext.drawText(client.textRenderer, statsLine, PADDING, PADDING + LINE_HEIGHT, 0xFFFFD54F, true);
+            drawContext.drawText(client.textRenderer, cpsLine, PADDING, PADDING + LINE_HEIGHT * 2, 0xFF80DEEA, true);
+
+            matrices.popMatrix();
+        });
+    }
+
+    private static boolean isHovered(double mouseX, double mouseY) {
+        return mouseX >= hudX
+                && mouseX <= hudX + lastBaseWidth * scale
+                && mouseY >= hudY
+                && mouseY <= hudY + lastBaseHeight * scale;
+    }
+
+    private static void pruneClicks(Deque<Long> queue, long now) {
+        while (!queue.isEmpty() && now - queue.peekFirst() > 1000L) {
+            queue.removeFirst();
+        }
+    }
+
+    private static float clamp(float value, float min, float max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    private static boolean isCrit(PlayerEntity player) {
