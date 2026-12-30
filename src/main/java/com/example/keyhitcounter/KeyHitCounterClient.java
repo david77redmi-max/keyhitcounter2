@@ -248,3 +248,43 @@ private static void registerHud() {
     }
 
     private static boolean isCrit(PlayerEntity player) {
+return player.getAttackCooldownProgress(0.5F) > 0.9F
+                && player.fallDistance > 0.0F
+                && !player.isOnGround()
+                && !player.isClimbing()
+                && !player.isTouchingWater()
+                && !player.hasStatusEffect(StatusEffects.BLINDNESS)
+                && !player.hasVehicle()
+                && !player.isSprinting();
+    }
+
+    private static void loadConfig() {
+        if (!Files.exists(CONFIG_PATH)) {
+            return;
+        }
+        Properties props = new Properties();
+        try (InputStream in = Files.newInputStream(CONFIG_PATH)) {
+            props.load(in);
+            hudX = Float.parseFloat(props.getProperty("x", "6.0"));
+            hudY = Float.parseFloat(props.getProperty("y", "6.0"));
+            scale = clamp(Float.parseFloat(props.getProperty("scale", "1.00")), MIN_SCALE, MAX_SCALE);
+            hudEnabled = Boolean.parseBoolean(props.getProperty("enabled", "true"));
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static void saveConfig() {
+        Properties props = new Properties();
+        props.setProperty("x", String.format(Locale.ROOT, "%.1f", hudX));
+        props.setProperty("y", String.format(Locale.ROOT, "%.1f", hudY));
+        props.setProperty("scale", String.format(Locale.ROOT, "%.2f", scale));
+        props.setProperty("enabled", Boolean.toString(hudEnabled));
+        try {
+            Files.createDirectories(CONFIG_PATH.getParent());
+            try (OutputStream out = Files.newOutputStream(CONFIG_PATH)) {
+                props.store(out, "Key & Hit Counter HUD position, scale and toggle");
+            }
+        } catch (Exception ignored) {
+        }
+    }
+}
